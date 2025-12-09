@@ -1,0 +1,32 @@
+from flask import Flask, request, abort, Response
+import requests
+
+app = Flask(__name__)
+
+@app.route('/<path:url>')
+def proxy(url):
+    # Prepend 'http://' if missing for consistent handling
+    if not url.startswith('http://') and not url.startswith('https://'):
+        url = 'http://' + url
+
+    try:
+        # Forward the request, including headers and methods
+        response = requests.get(url, stream=True)
+        
+        # Create a Flask response object with the content
+        proxied_response = Response(response.content, response.status_code)
+
+        # Copy over essential headers to the client
+        excluded_headers = ['content-encoding', 'content-length', 'transfer-encoding', 'connection']
+        for header, value in response.headers.items():
+            if header.lower() not in excluded_headers:
+                proxied_response.headers[header] = value
+        
+        return proxied_response
+
+    except requests.exceptions.RequestException as e:
+        abort(500, description=f"Error accessing the target URL: {str(e)}")
+
+if __name__ == '__main__':
+    # Run the server on port 5000
+    app.run(port=5000, debug=True)
